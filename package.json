@@ -1,11 +1,11 @@
 {
   "name": "biuro-agenci",
-  "version": "0.1.0",
-  "description": "Panel do zarządzania agentami AI: gry, marketing, rolki",
+  "version": "0.2.0",
+  "description": "Panel do podglądu pracy agentów AI (gry, marketing, rolki) z projektu Claude",
   "main": "dist/main/main.js",
   "private": true,
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
     "start": "npm run build && electron .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test dist/test/*.test.js",
@@ -28,12 +28,11 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "include": "build/installer.nsh"
     }
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.23.0",
-    "obs-websocket-js": "^5.0.8",
     "zod": "^4.6.7"
   },
   "devDependencies": {

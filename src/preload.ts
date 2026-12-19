@@ -3,24 +3,19 @@ import { contextBridge, ipcRenderer } from "electron";
 const invoke = (ch: string, ...args: unknown[]) => ipcRenderer.invoke(ch, ...args);
 
 contextBridge.exposeInMainWorld("biuro", {
-  getState: () => invoke("get-state"),
-  getAgents: () => invoke("get-agents"),
-  getChat: (agent: string) => invoke("get-chat", agent),
-  send: (agent: string, text: string) => invoke("send", agent, text),
-  stop: (agent: string) => invoke("stop", agent),
-  approve: (id: string, ok: boolean) => invoke("approve", id, ok),
-  pendingApprovals: () => invoke("pending-approvals"),
-  clearChat: (agent: string) => invoke("clear-chat", agent),
+  snapshot: () => invoke("snapshot"),
+  settings: () => invoke("settings"),
   saveSettings: (s: unknown) => invoke("save-settings", s),
-  pickFolder: () => invoke("pick-folder"),
-  openFolder: (which: string) => invoke("open-folder", which),
+  decide: (agent: string, id: string, decision: string, note?: string) => invoke("decide", agent, id, decision, note),
   addOrder: (o: unknown) => invoke("add-order", o),
   updateOrder: (id: string, status: string) => invoke("update-order", id, status),
-  getPublications: () => invoke("get-publications"),
-  updatePublication: (id: string, status: string) => invoke("update-publication", id, status),
-  showReel: (video: string) => invoke("show-reel", video),
+  addCommand: (agent: string, text: string) => invoke("add-command", agent, text),
+  removeCommand: (id: string) => invoke("remove-command", id),
+  pickFolder: () => invoke("pick-folder"),
+  openPath: (rel: string) => invoke("open-path", rel),
+  showFile: (rel: string) => invoke("show-file", rel),
   openUrl: (url: string) => invoke("open-url", url),
-  onEvent: (cb: (e: unknown) => void) => {
-    ipcRenderer.on("ui-event", (_e, data) => cb(data));
+  onSnapshot: (cb: (s: unknown) => void) => {
+    ipcRenderer.on("snapshot", (_e, data) => cb(data));
   },
 });

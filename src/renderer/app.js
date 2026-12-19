@@ -18,48 +18,33 @@ const STATUS_LABEL = { bezczynny: "bezczynny", pracuje: "pracuje…", czeka: "cz
 const TASK_LABEL = { nowe: "nowe", w_toku: "w toku", gotowe: "gotowe ✓", blad: "błąd" };
 const ORDER_STATUS = ["nowe", "przyjete", "w_realizacji", "zakonczone", "anulowane"];
 const ORDER_LABEL = { nowe: "nowe", przyjete: "przyjęte", w_realizacji: "w realizacji", zakonczone: "zakończone", anulowane: "anulowane" };
-const PUB_LABEL = { do_zatwierdzenia: "do zatwierdzenia", zatwierdzone: "zatwierdzone", opublikowane: "opublikowane ✓", odrzucone: "odrzucone" };
 const UPLOAD_URL = { tiktok: "https://www.tiktok.com/tiktokstudio/upload", youtube: "https://studio.youtube.com/" };
+const PLATFORM = { tiktok: "TikTok", youtube: "YouTube Shorts" };
 
-const QUICK = {
-  gry: [
-    "Przejrzyj projekt gry i zaproponuj 3 pomysły na następną aktualizację.",
-    "Znajdź i popraw błędy w skryptach serwera.",
-    "Dodaj codzienną nagrodę za logowanie (DataStore).",
-  ],
-  marketing: [
-    "Przygotuj publikację dla najnowszej rolki na TikTok i YouTube.",
-    "Sprawdź, co jest teraz popularne w Roblox na TikToku, i daj 5 pomysłów na rolki.",
-    "Napisz ogłoszenie o ostatniej aktualizacji gry.",
-  ],
-  rolki: [
-    "Sprawdź stan OBS.",
-    "Zaimportuj najnowsze nagranie i zmontuj z niego 30-sekundową rolkę z napisami.",
-    "Zacznij nagrywanie.",
-  ],
-};
+let snap = null;
+let current = null;
 
-let agents = [];
-let state = null;
-let current = null; // aktualnie otwarty agent
-const status = {}; // agentId -> status
-const approvals = new Map(); // id -> request
-let liveBubble = null;
+const fmt = (iso) => (iso ? new Date(iso).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" }) : "");
+const agentById = (id) => snap?.agents.find((a) => a.id === id);
+const decisionOf = (agentId, reqId) => snap.decisions[`${agentId}/${reqId}`];
+
+/** Wszystkie prośby agentów z ich decyzją (lub bez). */
+function allRequests() {
+  return snap.agents.flatMap((a) => a.requests.map((r) => ({ agent: a, req: r, decision: decisionOf(a.id, r.id) })));
+}
 
 /* ---------- nawigacja ---------- */
 function show(view, agentId) {
   document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
   document.querySelectorAll("nav button").forEach((b) => b.classList.remove("active"));
+  current = agentId || null;
   if (agentId) {
-    current = agentId;
     $("#view-agent").classList.add("active");
     $(`nav button[data-agent="${agentId}"]`)?.classList.add("active");
-    openAgent(agentId);
+    renderAgent();
   } else {
-    current = null;
     $(`#view-${view}`).classList.add("active");
     $(`nav button[data-view="${view}"]`)?.classList.add("active");
-    if (view === "publikacje") renderPubs();
     if (view === "ustawienia") fillSettings();
   }
 }
@@ -72,248 +57,236 @@ document.addEventListener("click", (e) => {
   else show(b.dataset.view || b.dataset.goto);
 });
 
-/* ---------- pulpit ---------- */
-function monthCosts() {
-  const m = new Date().toISOString().slice(0, 7);
-  const by = { gry: 0, marketing: 0, rolki: 0 };
-  for (const c of state.costs) if (c.at.slice(0, 7) === m) by[c.agent] = (by[c.agent] || 0) + c.usd;
-  return by;
+function openProject() {
+  if (snap.projectUrl) biuro.openUrl(snap.projectUrl);
+  else show("ustawienia");
 }
+$("#open-project").addEventListener("click", (e) => { e.preventDefault(); openProject(); });
 
+/* ---------- pulpit ---------- */
 function renderDashboard() {
-  const costs = monthCosts();
-  const cards = $("#agent-cards");
-  cards.replaceChildren(
-    ...agents.map((a) => {
-      const tasks = state.tasks.filter((t) => t.agent === a.id);
-      const open = tasks.filter((t) => t.status === "w_toku" || t.status === "nowe").length;
-      const done = tasks.filter((t) => t.status === "gotowe").length;
-      const st = status[a.id] || "bezczynny";
+  $("#agent-cards").replaceChildren(
+    ...snap.agents.map((a) => {
+      const open = a.tasks.filter((t) => t.status === "w_toku" || t.status === "nowe").length;
+      const done = a.tasks.filter((t) => t.status === "gotowe").length;
+      const waiting = a.requests.filter((r) => !decisionOf(a.id, r.id)).length;
       return el(
         "div",
         { class: "card", "data-agent": a.id },
         el("div", { class: "icon", text: a.icon }),
         el("h3", { text: a.name }),
         el("div", { class: "muted", text: a.role }),
-        el("div", { style: "margin-top:10px" }, el("span", { class: `status ${st}`, text: STATUS_LABEL[st] })),
+        el("div", { class: "mt10" }, el("span", { class: `status ${a.status}`, text: STATUS_LABEL[a.status] })),
+        a.statusText ? el("div", { class: "mt8", text: a.statusText }) : null,
         el(
           "div",
           { class: "stats" },
           el("div", {}, el("div", { class: "big", text: String(open) }), "w toku"),
           el("div", {}, el("div", { class: "big", text: String(done) }), "gotowe"),
-          el("div", {}, el("div", { class: "big", text: `$${(costs[a.id] || 0).toFixed(2)}` }), "w tym mies."),
+          el("div", {}, el("div", { class: "big", text: String(waiting) }), "do decyzji"),
         ),
+        el("div", { class: "updated", text: `Ostatnia zmiana: ${fmt(a.updatedAt)}` }),
       );
     }),
   );
 
-  const tbody = $("#tasks-table tbody");
-  const recent = [...state.tasks].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 25);
-  const name = (id) => agents.find((a) => a.id === id)?.name ?? id;
-  tbody.replaceChildren(
+  const recent = snap.agents
+    .flatMap((a) => a.tasks.map((t) => ({ ...t, agentName: a.name })))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, 25);
+  $("#tasks-table tbody").replaceChildren(
     ...(recent.length
       ? recent.map((t) =>
           el(
             "tr",
             {},
-            el("td", { text: name(t.agent) }),
+            el("td", { text: t.agentName }),
             el("td", { text: t.title }),
             el("td", { text: TASK_LABEL[t.status] }),
             el("td", { class: "muted", text: t.result || "" }),
-            el("td", { class: "muted", text: new Date(t.updatedAt).toLocaleString("pl-PL") }),
+            el("td", { class: "muted", text: fmt(t.updatedAt) }),
           ),
         )
-      : [el("tr", {}, el("td", { colspan: "5", class: "empty", text: "Brak zadań. Otwórz agenta i daj mu pierwsze zadanie." }))]),
+      : [el("tr", {}, el("td", { colspan: "5", class: "empty", text: "Brak zadań. Daj agentowi zadanie w jego wątku w Claude." }))]),
   );
 
-  $("#key-warning").classList.toggle("hidden", state.hasApiKey);
-
-  const total = Object.values(costs).reduce((s, x) => s + x, 0);
-  const limit = state.settings.monthlyBudgetUsd;
-  const pct = limit > 0 ? Math.min(100, (total / limit) * 100) : 0;
-  $("#spend").replaceChildren(
-    el("div", { text: `Ten miesiąc: $${total.toFixed(2)}${limit > 0 ? ` / $${limit}` : ""}` }),
-    limit > 0 ? el("div", { class: "bar" }, el("div", { style: `width:${pct}%` })) : null,
+  const probs = $("#problems");
+  probs.classList.toggle("hidden", snap.problems.length === 0);
+  probs.replaceChildren(
+    el("div", { text: "Nie mogę odczytać niektórych plików (agent zapisał je z błędem):" }),
+    ...snap.problems.map((p) => el("div", { class: "small", text: `${p.file}: ${p.error}` })),
   );
+
+  const waiting = allRequests().filter((x) => !x.decision).length;
+  $("#spend").replaceChildren(el("div", { text: `Folder: ${snap.officeDir}` }), el("div", { text: `Czeka na Ciebie: ${waiting}` }));
 }
 
 function renderNavAgents() {
   $("#nav-agents").replaceChildren(
-    ...agents.map((a) =>
-      el("button", { "data-agent": a.id }, `${a.icon} ${a.name}`, el("span", { class: `dot ${status[a.id] || ""}` })),
+    ...snap.agents.map((a) => el("button", { "data-agent": a.id }, `${a.icon} ${a.name}`, el("span", { class: `dot ${a.status}` }))),
+  );
+  if (current) $(`nav button[data-agent="${current}"]`)?.classList.add("active");
+}
+
+/* ---------- widok agenta ---------- */
+function renderAgent() {
+  const a = agentById(current);
+  if (!a) return show("pulpit");
+  $("#agent-title").textContent = `${a.icon} ${a.name}`;
+  $("#agent-role").textContent = a.role;
+  const s = $("#agent-status");
+  s.className = `status ${a.status}`;
+  s.textContent = STATUS_LABEL[a.status];
+  $("#agent-statustext").textContent = a.statusText || "Brak opisu, co agent teraz robi.";
+  $("#btn-thread").textContent = a.threadUrl ? "💬 Otwórz wątek w Claude" : "💬 Otwórz projekt w Claude";
+
+  const tasks = [...a.tasks].sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
+  $("#agent-tasks tbody").replaceChildren(
+    ...(tasks.length
+      ? tasks.map((t) => el("tr", {}, el("td", { text: t.title }), el("td", { text: TASK_LABEL[t.status] }), el("td", { class: "muted", text: t.result || "" })))
+      : [el("tr", {}, el("td", { colspan: "3", class: "empty", text: "Brak zadań." }))]),
+  );
+  const log = [...a.log].sort((x, y) => y.at.localeCompare(x.at)).slice(0, 100);
+  $("#agent-log").replaceChildren(
+    ...(log.length
+      ? log.map((l) => el("div", { class: "entry" }, el("div", { class: "when", text: fmt(l.at) }), el("div", { text: l.text })))
+      : [el("div", { class: "muted", text: "Dziennik jest pusty." })]),
+  );
+  $("#agent-approvals").replaceChildren(
+    ...allRequests().filter((x) => x.agent.id === a.id && !x.decision).map(requestCard),
+  );
+  const cmds = snap.commands.filter((c) => c.agent === a.id);
+  $("#agent-commands").replaceChildren(
+    ...cmds.map((c) =>
+      el(
+        "div",
+        { class: "cmd" },
+        el("span", { class: "muted small", text: fmt(c.createdAt) }),
+        el("span", { class: "text", text: c.text }),
+        el("button", { class: "ghost", text: "Usuń", on: { click: () => biuro.removeCommand(c.id) } }),
+      ),
     ),
   );
 }
 
-/* ---------- czat agenta ---------- */
-function bubble(role, text) {
-  return el("div", { class: `msg ${role}`, text });
-}
-
-async function openAgent(id) {
-  const a = agents.find((x) => x.id === id);
-  $("#agent-title").textContent = `${a.icon} ${a.name}`;
-  $("#agent-role").textContent = a.role;
-  updateAgentStatus();
-  const chat = $("#chat");
-  const msgs = await biuro.getChat(id);
-  liveBubble = null;
-  chat.replaceChildren(
-    ...(msgs.length
-      ? msgs.map((m) => bubble(m.role, m.text))
-      : [el("div", { class: "muted", text: "Napisz, co agent ma zrobić, albo wybierz jedną z podpowiedzi poniżej." })]),
-  );
-  chat.scrollTop = chat.scrollHeight;
-  $("#quick").replaceChildren(
-    ...(QUICK[id] || []).map((q) => el("button", { text: q, on: { click: () => { $("#chat-input").value = q; $("#chat-input").focus(); } } })),
-  );
-  renderApprovals();
-}
-
-function updateAgentStatus() {
-  if (!current) return;
-  const st = status[current] || "bezczynny";
-  const s = $("#agent-status");
-  s.className = `status ${st}`;
-  s.textContent = STATUS_LABEL[st];
-  const busy = st === "pracuje" || st === "czeka";
-  $("#btn-stop").disabled = !busy;
-  $("#chat-form button").disabled = busy;
-}
-
-$("#chat-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const input = $("#chat-input");
-  const text = input.value.trim();
-  if (!text || !current) return;
-  const chat = $("#chat");
-  if (chat.firstChild?.classList?.contains("muted")) chat.replaceChildren();
-  chat.append(bubble("user", text));
-  input.value = "";
-  liveBubble = null;
-  try {
-    await biuro.send(current, text);
-  } catch (err) {
-    chat.append(bubble("error", cleanErr(err)));
-  }
-  chat.scrollTop = chat.scrollHeight;
+$("#btn-thread").addEventListener("click", () => {
+  const a = agentById(current);
+  if (a?.threadUrl) biuro.openUrl(a.threadUrl);
+  else openProject();
 });
 
-$("#chat-input").addEventListener("keydown", (e) => {
+$("#cmd-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("#cmd-input").value.trim();
+  if (!text || !current) return;
+  await biuro.addCommand(current, text);
+  $("#cmd-input").value = "";
+});
+$("#cmd-input").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) {
     e.preventDefault();
-    $("#chat-form").requestSubmit();
+    $("#cmd-form").requestSubmit();
   }
 });
 
-$("#btn-stop").addEventListener("click", () => current && biuro.stop(current));
-$("#btn-folder").addEventListener("click", () => current && biuro.openFolder(current));
-$("#btn-clear").addEventListener("click", async () => {
-  if (!current) return;
-  try {
-    await biuro.clearChat(current);
-    openAgent(current);
-  } catch (err) {
-    $("#chat").append(bubble("error", cleanErr(err)));
-  }
-});
-
-function cleanErr(err) {
-  return String(err?.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
-}
-
-/* ---------- zatwierdzenia ---------- */
-function approvalCard(req) {
-  const a = agents.find((x) => x.id === req.agent);
+/* ---------- prośby o zgodę ---------- */
+function requestCard({ agent, req }) {
+  const pub = req.kind === "publikacja";
   return el(
     "div",
     { class: "approval" },
-    el("div", { class: "who", text: `${a?.icon ?? ""} ${a?.name ?? req.agent} prosi o zgodę` }),
-    el("div", { style: "margin:6px 0;font-weight:600", text: req.summary }),
-    el("pre", { text: JSON.stringify(req.input, null, 2) }),
+    el("div", { class: "who", text: `${agent.icon} ${agent.name} · ${pub ? `publikacja na ${PLATFORM[req.platform] || "?"}` : "prosi o zgodę"} · ${fmt(req.createdAt)}` }),
+    el("div", { class: "req-title", text: req.title }),
+    req.details ? el("div", { class: "desc", text: req.details }) : null,
+    pub && req.description ? el("div", { class: "desc", text: req.description }) : null,
+    pub && req.hashtags?.length ? el("div", { class: "muted", text: req.hashtags.join(" ") }) : null,
     el(
       "div",
-      { class: "actions" },
-      el("button", { class: "ok", text: "Zatwierdź", on: { click: () => decide(req.id, true) } }),
-      el("button", { class: "danger", text: "Odrzuć", on: { click: () => decide(req.id, false) } }),
+      { class: "actions mt10" },
+      el("button", { class: "ok", text: "Zatwierdź", on: { click: () => biuro.decide(agent.id, req.id, "zatwierdzone") } }),
+      el("button", {
+        class: "danger",
+        text: "Odrzuć",
+        on: {
+          click: (e) => {
+            // window.prompt nie działa w Electronie, więc pole na uwagę pokazujemy w karcie.
+            const actions = e.target.closest(".actions");
+            const note = el("input", { placeholder: "Co zmienić? (opcjonalnie)", class: "grow" });
+            actions.replaceChildren(
+              note,
+              el("button", { class: "danger", text: "Odrzuć", on: { click: () => biuro.decide(agent.id, req.id, "odrzucone", note.value.trim() || undefined) } }),
+              el("button", { class: "ghost", text: "Anuluj", on: { click: () => renderAll() } }),
+            );
+            note.focus();
+          },
+        },
+      }),
+      req.video ? el("button", { class: "ghost", text: "Pokaż plik", on: { click: () => biuro.showFile(req.video) } }) : null,
     ),
   );
 }
 
-async function decide(id, ok) {
-  approvals.delete(id);
-  await biuro.approve(id, ok);
-  renderApprovals();
-}
-
 function renderApprovals() {
-  const all = [...approvals.values()];
+  const list = allRequests().filter((x) => !x.decision && x.req.kind !== "publikacja");
+  const total = allRequests().filter((x) => !x.decision).length;
   const badge = $("#badge-approvals");
-  badge.textContent = String(all.length);
-  badge.classList.toggle("hidden", all.length === 0);
+  badge.textContent = String(total);
+  badge.classList.toggle("hidden", total === 0);
   $("#approvals-list").replaceChildren(
-    ...(all.length ? all.map(approvalCard) : [el("p", { class: "muted", text: "Nic nie czeka na zatwierdzenie." })]),
+    ...(list.length ? list.map(requestCard) : [el("p", { class: "muted", text: "Nic nie czeka na zatwierdzenie. Publikacje są w osobnej zakładce." })]),
   );
-  $("#agent-approvals").replaceChildren(...all.filter((r) => r.agent === current).map(approvalCard));
 }
 
 /* ---------- publikacje ---------- */
-async function renderPubs() {
-  const list = (await biuro.getPublications()).sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+function renderPubs() {
+  const list = allRequests()
+    .filter((x) => x.req.kind === "publikacja")
+    .sort((a, b) => b.req.createdAt.localeCompare(a.req.createdAt));
   const box = $("#pubs-list");
   if (!list.length) {
     box.replaceChildren(el("p", { class: "muted", text: "Brak publikacji. Poproś agenta Marketing o przygotowanie." }));
     return;
   }
   box.replaceChildren(
-    ...list.map((p) => {
+    ...list.map((x) => {
+      const { agent, req, decision } = x;
+      if (!decision) return requestCard(x);
       const actions = [];
-      if (p.status === "do_zatwierdzenia") {
-        actions.push(el("button", { class: "ok", text: "Zatwierdź", on: { click: () => setPub(p.id, "zatwierdzone") } }));
-        actions.push(el("button", { class: "danger", text: "Odrzuć", on: { click: () => setPub(p.id, "odrzucone") } }));
-      }
-      if (p.status === "zatwierdzone") {
+      if (decision.decision === "zatwierdzone") {
         actions.push(
           el("button", {
             class: "primary",
-            text: `Wrzuć na ${p.platform === "tiktok" ? "TikTok" : "YouTube"}`,
-            on: { click: () => { biuro.showReel(p.video); biuro.openUrl(UPLOAD_URL[p.platform]); } },
+            text: `Wrzuć na ${PLATFORM[req.platform] || "platformę"}`,
+            on: { click: () => { if (req.video) biuro.showFile(req.video); if (UPLOAD_URL[req.platform]) biuro.openUrl(UPLOAD_URL[req.platform]); } },
           }),
+          el("button", { class: "ghost", text: "Kopiuj opis", on: { click: () => navigator.clipboard.writeText(`${req.title}\n\n${req.description || ""}\n\n${(req.hashtags || []).join(" ")}`) } }),
+          el("button", { class: "ok", text: "Oznacz jako opublikowane", on: { click: () => biuro.decide(agent.id, req.id, "opublikowane") } }),
         );
-        actions.push(el("button", { class: "ghost", text: "Kopiuj opis", on: { click: () => copyPub(p) } }));
-        actions.push(el("button", { class: "ok", text: "Oznacz jako opublikowane", on: { click: () => setPub(p.id, "opublikowane") } }));
       }
+      const label = { zatwierdzone: "zatwierdzone", odrzucone: "odrzucone", opublikowane: "opublikowane ✓" }[decision.decision];
       return el(
         "div",
         { class: "pub" },
-        el("div", { class: "meta", text: `${p.platform === "tiktok" ? "TikTok" : "YouTube Shorts"} · ${PUB_LABEL[p.status]} · ${p.plannedAt || "bez daty"} · ${p.video}` }),
-        el("h3", { style: "margin:6px 0", text: p.title }),
-        el("div", { class: "desc", text: p.description }),
-        el("div", { class: "muted", text: p.hashtags.join(" ") }),
-        el("div", { class: "actions", style: "margin-top:10px" }, ...actions),
+        el("div", { class: "meta", text: `${PLATFORM[req.platform] || "?"} · ${label} · ${req.plannedAt || "bez daty"} · ${req.video || ""}` }),
+        el("h3", { class: "pub-title", text: req.title }),
+        req.description ? el("div", { class: "desc", text: req.description }) : null,
+        el("div", { class: "muted", text: (req.hashtags || []).join(" ") }),
+        decision.note ? el("div", { class: "muted", text: `Uwaga: ${decision.note}` }) : null,
+        el("div", { class: "actions mt10" }, ...actions),
       );
     }),
   );
 }
 
-async function setPub(id, st) {
-  await biuro.updatePublication(id, st);
-  renderPubs();
-}
-
-function copyPub(p) {
-  const text = `${p.title}\n\n${p.description}\n\n${p.hashtags.join(" ")}`;
-  navigator.clipboard.writeText(text);
-}
-
 /* ---------- zlecenia ---------- */
 function renderOrders() {
   const sel = $("#order-agent");
-  if (sel.options.length === 1) agents.forEach((a) => sel.append(el("option", { value: a.id, text: a.name })));
-  const name = (id) => agents.find((a) => a.id === id)?.name ?? "—";
-  const tbody = $("#orders-table tbody");
-  const list = [...state.orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  tbody.replaceChildren(
+  const chosen = sel.value;
+  sel.replaceChildren(el("option", { value: "", text: "— agent —" }), ...snap.agents.map((a) => el("option", { value: a.id, text: a.name })));
+  sel.value = chosen;
+  const name = (id) => agentById(id)?.name ?? "—";
+  const list = [...snap.orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  $("#orders-table tbody").replaceChildren(
     ...(list.length
       ? list.map((o) => {
           const s = el("select", { on: { change: (e) => biuro.updateOrder(o.id, e.target.value) } });
@@ -322,11 +295,11 @@ function renderOrders() {
             if (v === o.status) opt.selected = true;
             s.append(opt);
           });
-          const sendBtn = o.agent
+          const give = o.agent
             ? el("button", {
                 class: "ghost",
                 text: "Daj agentowi",
-                on: { click: () => { show(null, o.agent); $("#chat-input").value = `Zlecenie od klienta ${o.client}: ${o.description}`; } },
+                on: { click: () => biuro.addCommand(o.agent, `Zlecenie ${o.id} od klienta ${o.client}: ${o.description}`).then(() => show(null, o.agent)) },
               })
             : null;
           return el(
@@ -338,7 +311,7 @@ function renderOrders() {
             el("td", { text: name(o.agent) }),
             el("td", { text: o.price != null ? `${o.price} zł` : "" }),
             el("td", {}, s),
-            el("td", {}, sendBtn),
+            el("td", {}, give),
           );
         })
       : [el("tr", {}, el("td", { colspan: "7", class: "empty", text: "Brak zleceń." }))]),
@@ -357,37 +330,11 @@ $("#order-form").addEventListener("submit", async (e) => {
   e.target.reset();
 });
 
-/* ---------- koszty ---------- */
-function renderCosts() {
-  const m = new Date().toISOString().slice(0, 7);
-  const sum = (f) => state.costs.filter(f).reduce((s, c) => s + c.usd, 0);
-  const today = new Date().toISOString().slice(0, 10);
-  const cards = [
-    ["Dziś", sum((c) => c.at.slice(0, 10) === today)],
-    ["Ten miesiąc", sum((c) => c.at.slice(0, 7) === m)],
-    ["Od początku", sum(() => true)],
-    ...agents.map((a) => [`${a.icon} ${a.name} (miesiąc)`, sum((c) => c.agent === a.id && c.at.slice(0, 7) === m)]),
-  ];
-  $("#cost-cards").replaceChildren(
-    ...cards.map(([label, v]) => el("div", { class: "card" }, el("div", { class: "muted", text: label }), el("div", { class: "big", style: "font-size:26px;margin-top:6px", text: `$${v.toFixed(2)}` }))),
-  );
-}
-
 /* ---------- ustawienia ---------- */
-function fillSettings() {
-  const s = state.settings;
-  $("#s-model").value = s.model;
-  $("#s-effort").value = s.effort;
-  $("#s-budget").value = s.monthlyBudgetUsd;
-  $("#s-workspace").value = s.workspaceDir;
-  $("#s-roblox").value = s.robloxProjectDir;
-  $("#s-obsurl").value = s.obsUrl;
-  $("#s-ffmpeg").value = s.ffmpegPath;
-  $("#s-apikey").value = "";
-  $("#s-obspass").value = "";
-  $("#s-key-state").textContent = state.hasApiKey
-    ? "Klucz jest zapisany (zaszyfrowany na tym komputerze)."
-    : "Brak klucza. Utworzysz go w konsoli Anthropic: platform.claude.com → API Keys.";
+async function fillSettings() {
+  const s = await biuro.settings();
+  $("#s-office").value = s.officeDir;
+  $("#s-project").value = s.projectUrl;
 }
 
 document.querySelectorAll("[data-pick]").forEach((b) =>
@@ -396,83 +343,32 @@ document.querySelectorAll("[data-pick]").forEach((b) =>
     if (dir) $(`#${b.dataset.pick}`).value = dir;
   }),
 );
+$("#open-office").addEventListener("click", (e) => { e.preventDefault(); biuro.openPath("."); });
 
 $("#settings-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const payload = {
-    model: $("#s-model").value,
-    effort: $("#s-effort").value,
-    monthlyBudgetUsd: Number($("#s-budget").value) || 0,
-    workspaceDir: $("#s-workspace").value.trim(),
-    robloxProjectDir: $("#s-roblox").value.trim(),
-    obsUrl: $("#s-obsurl").value.trim(),
-    obsPassword: $("#s-obspass").value,
-    ffmpegPath: $("#s-ffmpeg").value.trim() || "ffmpeg",
-  };
-  const key = $("#s-apikey").value.trim();
-  if (key) payload.apiKey = key;
-  await biuro.saveSettings(payload);
-  fillSettings();
+  await biuro.saveSettings({ officeDir: $("#s-office").value.trim(), projectUrl: $("#s-project").value.trim() });
   const ok = $("#s-saved");
   ok.classList.remove("hidden");
   setTimeout(() => ok.classList.add("hidden"), 2000);
 });
 
-/* ---------- zdarzenia z procesu głównego ---------- */
+/* ---------- odświeżanie ---------- */
 function renderAll() {
-  renderDashboard();
   renderNavAgents();
+  renderDashboard();
+  renderApprovals();
+  renderPubs();
   renderOrders();
-  renderCosts();
-  if (current) $(`nav button[data-agent="${current}"]`)?.classList.add("active");
+  if (current) renderAgent();
 }
 
-biuro.onEvent((e) => {
-  switch (e.type) {
-    case "state":
-      state = e.state;
-      renderAll();
-      break;
-    case "status":
-      status[e.agent] = e.status;
-      renderNavAgents();
-      renderDashboard();
-      if (current) $(`nav button[data-agent="${current}"]`)?.classList.add("active");
-      if (e.agent === current) updateAgentStatus();
-      break;
-    case "text":
-      if (e.agent !== current) break;
-      if (!liveBubble) {
-        liveBubble = bubble("assistant", "");
-        $("#chat").append(liveBubble);
-      }
-      liveBubble.textContent += e.delta;
-      $("#chat").scrollTop = $("#chat").scrollHeight;
-      break;
-    case "tool":
-      if (e.agent !== current) break;
-      liveBubble = null;
-      $("#chat").append(bubble("tool", `🔧 ${e.summary}`));
-      $("#chat").scrollTop = $("#chat").scrollHeight;
-      break;
-    case "approval":
-      approvals.set(e.request.id, e.request);
-      renderApprovals();
-      break;
-    case "error":
-      if (e.agent === current) $("#chat").append(bubble("error", e.message));
-      break;
-    case "turn_end":
-      if (e.agent === current) liveBubble = null;
-      break;
-  }
+biuro.onSnapshot((s) => {
+  snap = s;
+  renderAll();
 });
 
-/* ---------- start ---------- */
 (async () => {
-  agents = await biuro.getAgents();
-  state = await biuro.getState();
-  for (const r of await biuro.pendingApprovals()) approvals.set(r.id, r);
+  snap = await biuro.snapshot();
   renderAll();
-  renderApprovals();
 })();

@@ -17,7 +17,6 @@
       <button data-view="zatwierdzenia">✅ Do zatwierdzenia <span id="badge-approvals" class="badge hidden">0</span></button>
       <button data-view="publikacje">📅 Publikacje</button>
       <button data-view="zlecenia">📦 Zlecenia</button>
-      <button data-view="koszty">💰 Koszty</button>
       <button data-view="ustawienia">⚙ Ustawienia</button>
     </nav>
     <div class="spend" id="spend"></div>
@@ -26,9 +25,9 @@
   <main>
     <section id="view-pulpit" class="view active">
       <h1>Pulpit</h1>
-      <div id="key-warning" class="warning hidden">
-        Brak klucza API. Wpisz go w <a href="#" data-goto="ustawienia">Ustawieniach</a>, żeby agenci mogli pracować.
-      </div>
+      <div id="problems" class="warning hidden"></div>
+      <p class="muted">Agenci pracują w projekcie Claude. Ten panel pokazuje, co robią, i zbiera Twoje decyzje.
+        <a href="#" id="open-project">Otwórz projekt w Claude</a></p>
       <div class="cards" id="agent-cards"></div>
       <h2>Ostatnie zadania</h2>
       <table class="table" id="tasks-table">
@@ -42,18 +41,28 @@
         <h1 id="agent-title"></h1>
         <span id="agent-status" class="status"></span>
         <div class="spacer"></div>
-        <button id="btn-folder" class="ghost">📁 Folder</button>
-        <button id="btn-clear" class="ghost">🧹 Nowa rozmowa</button>
-        <button id="btn-stop" class="danger">⏹ Zatrzymaj</button>
+        <button id="btn-thread" class="primary">💬 Otwórz wątek w Claude</button>
       </div>
       <p id="agent-role" class="muted"></p>
-      <div id="chat" class="chat"></div>
+      <p id="agent-statustext" class="statustext"></p>
       <div id="agent-approvals"></div>
-      <form id="chat-form" class="chat-form">
-        <textarea id="chat-input" rows="3" placeholder="Napisz zadanie dla agenta… (Enter = wyślij, Shift+Enter = nowa linia)"></textarea>
-        <button type="submit" class="primary">Wyślij</button>
+      <div class="cols">
+        <div>
+          <h2>Zadania</h2>
+          <table class="table" id="agent-tasks"><thead><tr><th>Zadanie</th><th>Status</th><th>Wynik</th></tr></thead><tbody></tbody></table>
+        </div>
+        <div>
+          <h2>Dziennik</h2>
+          <div id="agent-log" class="log"></div>
+        </div>
+      </div>
+      <h2>Wiadomość dla agenta</h2>
+      <p class="muted small">Trafia do kolejki. Agent odczyta ją, gdy następnym razem zacznie pracę w swoim wątku w Claude.</p>
+      <form id="cmd-form" class="chat-form">
+        <textarea id="cmd-input" rows="2" placeholder="Np. Zmontuj rolkę z wczorajszego nagrania"></textarea>
+        <button type="submit" class="primary">Dodaj do kolejki</button>
       </form>
-      <div id="quick" class="quick"></div>
+      <div id="agent-commands"></div>
     </section>
 
     <section id="view-zatwierdzenia" class="view">
@@ -64,7 +73,7 @@
 
     <section id="view-publikacje" class="view">
       <h1>Publikacje</h1>
-      <p class="muted">Przygotowane przez agenta Marketing. Zatwierdź, a potem wrzuć rolkę na platformę (przycisk otworzy folder z plikiem i stronę wysyłania).</p>
+      <p class="muted">Przygotowane przez agenta Marketing. Zatwierdź, a potem wrzuć rolkę na platformę: przycisk otworzy folder z plikiem i stronę wysyłania.</p>
       <div id="pubs-list"></div>
     </section>
 
@@ -86,46 +95,17 @@
       </table>
     </section>
 
-    <section id="view-koszty" class="view">
-      <h1>Koszty API</h1>
-      <div class="cards" id="cost-cards"></div>
-      <p class="muted">Koszt liczony z liczby tokenów zwróconych przez API, według cennika Anthropic. Dokładne rozliczenie zobaczysz w konsoli Anthropic.</p>
-    </section>
-
-    <section id="view-ustawienia" class="view">
+        <section id="view-ustawienia" class="view">
       <h1>Ustawienia</h1>
       <form id="settings-form" class="settings">
         <fieldset>
-          <legend>Claude</legend>
-          <label>Klucz API <input id="s-apikey" type="password" placeholder="sk-ant-… (zostaw puste, żeby nie zmieniać)" autocomplete="off" /></label>
-          <p class="muted small" id="s-key-state"></p>
-          <label>Model
-            <select id="s-model">
-              <option value="claude-opus-5-5">Claude Opus 5.5 (najlepszy, domyślny)</option>
-              <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (tańszy)</option>
-              <option value="claude-haiku-5-5">Claude Haiku 5.5 (najtańszy)</option>
-            </select>
-          </label>
-          <label>Wysiłek (effort)
-            <select id="s-effort">
-              <option value="low">niski: szybciej i taniej</option>
-              <option value="medium">średni (domyślny)</option>
-              <option value="high">wysoki: dokładniej</option>
-              <option value="xhigh">bardzo wysoki</option>
-            </select>
-          </label>
-          <label>Miesięczny limit wydatków (USD, 0 = bez limitu) <input id="s-budget" type="number" min="0" step="1" /></label>
+          <legend>Folder biura</legend>
+          <label>Folder, w którym agenci zapisują stan pracy <span class="row"><input id="s-office" /><button type="button" data-pick="s-office" class="ghost">Wybierz</button></span></label>
+          <p class="muted small">Panel odświeża się sam, gdy agenci coś tu zapiszą. <a href="#" id="open-office">Otwórz folder</a></p>
         </fieldset>
         <fieldset>
-          <legend>Foldery</legend>
-          <label>Folder roboczy agentów <span class="row"><input id="s-workspace" /><button type="button" data-pick="s-workspace" class="ghost">Wybierz</button></span></label>
-          <label>Folder projektu Roblox (Rojo) <span class="row"><input id="s-roblox" /><button type="button" data-pick="s-roblox" class="ghost">Wybierz</button></span></label>
-        </fieldset>
-        <fieldset>
-          <legend>Nagrywanie i montaż</legend>
-          <label>Adres OBS WebSocket <input id="s-obsurl" placeholder="ws://127.0.0.1:4455" /></label>
-          <label>Hasło OBS WebSocket <input id="s-obspass" type="password" placeholder="(zostaw puste, żeby nie zmieniać)" autocomplete="off" /></label>
-          <label>Ścieżka do ffmpeg <input id="s-ffmpeg" placeholder="ffmpeg albo C:\ffmpeg\bin\ffmpeg.exe" /></label>
+          <legend>Projekt Claude</legend>
+          <label>Link do projektu „biuro” w Claude <input id="s-project" placeholder="https://claude.ai/..." /></label>
         </fieldset>
         <button class="primary">Zapisz ustawienia</button>
         <span id="s-saved" class="muted hidden">Zapisano ✓</span>
