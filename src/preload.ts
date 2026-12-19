@@ -15,6 +15,14 @@ contextBridge.exposeInMainWorld("biuro", {
   openPath: (rel: string) => invoke("open-path", rel),
   showFile: (rel: string) => invoke("show-file", rel),
   openUrl: (url: string) => invoke("open-url", url),
+  appVersion: () => invoke("app-version"),
+  updateState: () => invoke("update-state"),
+  updateCheck: () => invoke("update-check"),
+  updateDownload: () => invoke("update-download"),
+  updateInstall: () => invoke("update-install"),
+  onUpdate: (cb: (s: unknown) => void) => {
+    ipcRenderer.on("update", (_e, data) => cb(data));
+  },
   onSnapshot: (cb: (s: unknown) => void) => {
     ipcRenderer.on("snapshot", (_e, data) => cb(data));
   },

@@ -25,11 +25,14 @@ Projekt Claude (agenci)  ──zapisują stan──▶  folder biura  ◀──c
 Folder biura to domyślnie `pliki` obok zainstalowanego programu (u Adriana: `D:\gówno\applikacje\biuro-agenci\pliki`).
 Można go zmienić w **Ustawieniach**. Format plików opisuje [docs/format-stanu.md](docs/format-stanu.md).
 
-## Instalacja
+## Instalacja i aktualizacje
 
-1. W repozytorium wejdź w **Actions → Testy i instalator Windows → najnowsze uruchomienie → Artifacts → Biuro-Agentow-instalator**.
-2. Rozpakuj i uruchom `Biuro Agentów Setup.exe`. Przy aktualizacji zainstaluj w tym samym folderze, a folder `pliki` zostanie nietknięty.
+1. Pobierz `Biuro-Agentow-Setup-….exe` z [najnowszego wydania](https://github.com/Elosiemandero69/biuro-agenci/releases/latest) i uruchom.
    (Windows może ostrzec, że program nie jest podpisany: „Więcej informacji → Uruchom mimo to”.)
+2. Kolejne wersje instalujesz z programu: przycisk **🔄 Sprawdź aktualizacje** na dole paska bocznego → **⬇ Aktualizuj** → **Uruchom ponownie i zainstaluj**.
+   Program sprawdza też sam przy starcie. Folder `pliki` przy aktualizacji zostaje nietknięty.
+
+Każde scalenie zmian do `main` automatycznie publikuje nowe wydanie (wersja `0.2.<numer>`).
 
 ## Dla programisty
 

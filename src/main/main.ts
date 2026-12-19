@@ -4,6 +4,7 @@ import os from "os";
 import path from "path";
 import { Office } from "./office";
 import { confine } from "./paths";
+import { setupUpdater } from "./updater";
 import type { Decision, Order, Settings } from "./types";
 
 let win: BrowserWindow | null = null;
@@ -66,7 +67,14 @@ function pushSnapshot() {
 
 const SAFE_URL = /^https:\/\/(claude\.ai|www\.tiktok\.com|studio\.youtube\.com|www\.youtube\.com|github\.com)\//;
 
+let updater: ReturnType<typeof setupUpdater>;
+
 function registerIpc() {
+  ipcMain.handle("app-version", () => app.getVersion());
+  ipcMain.handle("update-state", () => updater.state());
+  ipcMain.handle("update-check", () => updater.check());
+  ipcMain.handle("update-download", () => updater.download());
+  ipcMain.handle("update-install", () => updater.install());
   ipcMain.handle("snapshot", () => office.snapshot());
   ipcMain.handle("settings", () => loadSettings());
   ipcMain.handle("save-settings", (_e, s: Settings) => {
@@ -133,6 +141,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   if (process.platform === "win32") app.setAppUserModelId("pl.biuro.agenci");
+  updater = setupUpdater((st) => win?.webContents.send("update", st));
   registerIpc();
   createWindow();
   openOffice(loadSettings());

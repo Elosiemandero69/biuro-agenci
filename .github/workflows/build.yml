@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -17,7 +20,26 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npx electron-builder --win nsis --publish never
+
+      # Na main każda zmiana to nowe wydanie: wersja X.Y z package.json + numer uruchomienia,
+      # więc program w przycisku „Aktualizuj” zawsze widzi nowszą wersję.
+      - name: Ustaw numer wersji
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          BASE=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
+          npm version "$BASE.${{ github.run_number }}" --no-git-tag-version
+
+      - name: Zbuduj instalator (PR)
+        if: github.event_name != 'push'
+        run: npx electron-builder --win nsis --publish never
+
+      - name: Zbuduj i opublikuj wydanie (main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: npx electron-builder --win nsis --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - uses: actions/upload-artifact@v4
         with:
           name: Biuro-Agentow-instalator

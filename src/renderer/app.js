@@ -353,6 +353,40 @@ $("#settings-form").addEventListener("submit", async (e) => {
   setTimeout(() => ok.classList.add("hidden"), 2000);
 });
 
+/* ---------- aktualizacje ---------- */
+let version = "";
+let updateState = { state: "brak" };
+
+function renderUpdate() {
+  const u = updateState;
+  const text = $("#update-text");
+  const btn = $("#update-btn");
+  btn.disabled = false;
+  $("#update").classList.toggle("has-new", u.state === "dostepna" || u.state === "gotowa");
+  const ver = `Wersja ${version}`;
+  switch (u.state) {
+    case "sprawdzam": text.textContent = `${ver} · sprawdzam…`; btn.disabled = true; btn.textContent = "🔄 Sprawdzam…"; break;
+    case "aktualna": text.textContent = `${ver} · masz najnowszą`; btn.textContent = "🔄 Sprawdź aktualizacje"; break;
+    case "dostepna": text.textContent = `Dostępna wersja ${u.version}`; btn.textContent = "⬇ Aktualizuj"; break;
+    case "pobieram": text.textContent = `Pobieram… ${u.percent}%`; btn.disabled = true; btn.textContent = "⬇ Pobieram…"; break;
+    case "gotowa": text.textContent = `Wersja ${u.version} pobrana`; btn.textContent = "✅ Uruchom ponownie i zainstaluj"; break;
+    case "blad":
+    case "niedostepne": text.textContent = `${ver} · ${u.message}`; btn.textContent = "🔄 Sprawdź ponownie"; break;
+    default: text.textContent = ver; btn.textContent = "🔄 Sprawdź aktualizacje";
+  }
+}
+
+$("#update-btn").addEventListener("click", async () => {
+  if (updateState.state === "dostepna") await biuro.updateDownload();
+  else if (updateState.state === "gotowa") await biuro.updateInstall();
+  else await biuro.updateCheck();
+});
+
+biuro.onUpdate((u) => {
+  updateState = u;
+  renderUpdate();
+});
+
 /* ---------- odświeżanie ---------- */
 function renderAll() {
   renderNavAgents();
@@ -369,6 +403,9 @@ biuro.onSnapshot((s) => {
 });
 
 (async () => {
+  version = await biuro.appVersion();
+  updateState = await biuro.updateState();
+  renderUpdate();
   snap = await biuro.snapshot();
   renderAll();
 })();

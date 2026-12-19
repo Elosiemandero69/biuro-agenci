@@ -117,3 +117,6 @@ textarea:focus, input:focus, select:focus { outline: 1px solid var(--accent); }
 .pub-title { margin: 6px 0; }
 .desc { white-space: pre-wrap; }
 .grow { flex: 1; }
+.update { padding: 8px 10px 0; display: flex; flex-direction: column; gap: 6px; }
+.update.has-new #update-text { color: var(--ok); }
+button.small-btn { padding: 6px 10px; font-size: 12px; }
