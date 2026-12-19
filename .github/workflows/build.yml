@@ -30,6 +30,17 @@ jobs:
           BASE=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
           npm version "$BASE.${{ github.run_number }}" --no-git-tag-version
 
+      # Wydanie tworzymy przed budową: electron-builder wysyła kilka plików naraz
+      # i bez gotowego wydania każdy próbuje je utworzyć (błąd 422).
+      - name: Utwórz wydanie
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --title "Biuro Agentów $V" --notes "Nowa wersja panelu. Zainstaluj przyciskiem „Aktualizuj” w programie." --target "${{ github.sha }}"
+
       - name: Zbuduj instalator (PR)
         if: github.event_name != 'push'
         run: npx electron-builder --win nsis --publish never
