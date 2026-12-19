@@ -1,0 +1,52 @@
+{
+  "name": "biuro-agenci",
+  "version": "0.2.0",
+  "description": "Panel do podglądu pracy agentów AI (gry, marketing, rolki) z projektu Claude",
+  "main": "dist/main/main.js",
+  "private": true,
+  "scripts": {
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "dist": "npm run build && electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "pl.biuro.agenci",
+    "productName": "Biuro Agentów",
+    "files": [
+      "dist/**/*",
+      "!dist/test/**",
+      "src/renderer/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "directories": {
+      "output": "release"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "include": "build/installer.nsh",
+      "artifactName": "Biuro-Agentow-Setup-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "Elosiemandero69",
+      "repo": "biuro-agenci",
+      "releaseType": "release"
+    }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "typescript": "^7.1.2"
+  }
+}

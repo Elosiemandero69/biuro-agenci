@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:;" />
+  <title>Biuro Agentów</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">🏢 Biuro Agentów</div>
+    <nav id="nav">
+      <button data-view="pulpit" class="active">🏠 Pulpit</button>
+      <div class="nav-label">Agenci</div>
+      <div id="nav-agents"></div>
+      <div class="nav-label">Biuro</div>
+      <button data-view="zatwierdzenia">✅ Do zatwierdzenia <span id="badge-approvals" class="badge hidden">0</span></button>
+      <button data-view="publikacje">📅 Publikacje</button>
+      <button data-view="zlecenia">📦 Zlecenia</button>
+      <button data-view="ustawienia">⚙ Ustawienia</button>
+    </nav>
+    <div class="spend" id="spend"></div>
+    <div class="update" id="update">
+      <div class="small muted" id="update-text"></div>
+      <button id="update-btn" class="ghost small-btn">🔄 Sprawdź aktualizacje</button>
+    </div>
+  </aside>
+
+  <main>
+    <section id="view-pulpit" class="view active">
+      <h1>Pulpit</h1>
+      <div id="problems" class="warning hidden"></div>
+      <p class="muted">Agenci pracują w projekcie Claude. Ten panel pokazuje, co robią, i zbiera Twoje decyzje.
+        <a href="#" id="open-project">Otwórz projekt w Claude</a></p>
+      <div class="cards" id="agent-cards"></div>
+      <h2>Ostatnie zadania</h2>
+      <table class="table" id="tasks-table">
+        <thead><tr><th>Agent</th><th>Zadanie</th><th>Status</th><th>Wynik</th><th>Zmiana</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section id="view-agent" class="view">
+      <div class="agent-head">
+        <h1 id="agent-title"></h1>
+        <span id="agent-status" class="status"></span>
+        <div class="spacer"></div>
+        <button id="btn-thread" class="primary">💬 Otwórz wątek w Claude</button>
+      </div>
+      <p id="agent-role" class="muted"></p>
+      <p id="agent-statustext" class="statustext"></p>
+      <div id="agent-approvals"></div>
+      <div class="cols">
+        <div>
+          <h2>Zadania</h2>
+          <table class="table" id="agent-tasks"><thead><tr><th>Zadanie</th><th>Status</th><th>Wynik</th></tr></thead><tbody></tbody></table>
+        </div>
+        <div>
+          <h2>Dziennik</h2>
+          <div id="agent-log" class="log"></div>
+        </div>
+      </div>
+      <h2>Wiadomość dla agenta</h2>
+      <p class="muted small">Trafia do kolejki. Agent odczyta ją, gdy następnym razem zacznie pracę w swoim wątku w Claude.</p>
+      <form id="cmd-form" class="chat-form">
+        <textarea id="cmd-input" rows="2" placeholder="Np. Zmontuj rolkę z wczorajszego nagrania"></textarea>
+        <button type="submit" class="primary">Dodaj do kolejki</button>
+      </form>
+      <div id="agent-commands"></div>
+    </section>
+
+    <section id="view-zatwierdzenia" class="view">
+      <h1>Do zatwierdzenia</h1>
+      <p class="muted">Tu trafiają działania, które agenci mogą wykonać tylko za Twoją zgodą.</p>
+      <div id="approvals-list"></div>
+    </section>
+
+    <section id="view-publikacje" class="view">
+      <h1>Publikacje</h1>
+      <p class="muted">Przygotowane przez agenta Marketing. Zatwierdź, a potem wrzuć rolkę na platformę: przycisk otworzy folder z plikiem i stronę wysyłania.</p>
+      <div id="pubs-list"></div>
+    </section>
+
+    <section id="view-zlecenia" class="view">
+      <h1>Zlecenia</h1>
+      <p class="muted">Zlecenia od klientów. Na razie wpisujesz je ręcznie; później podłączymy sklep i formularz zamówień.</p>
+      <form id="order-form" class="order-form">
+        <input id="order-client" placeholder="Klient (imię, nick, kontakt)" required />
+        <input id="order-desc" placeholder="Co trzeba zrobić?" required />
+        <select id="order-agent">
+          <option value="">— agent —</option>
+        </select>
+        <input id="order-price" type="number" min="0" step="1" placeholder="Cena (zł)" />
+        <button class="primary">Dodaj</button>
+      </form>
+      <table class="table" id="orders-table">
+        <thead><tr><th>Data</th><th>Klient</th><th>Opis</th><th>Agent</th><th>Cena</th><th>Status</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+        <section id="view-ustawienia" class="view">
+      <h1>Ustawienia</h1>
+      <form id="settings-form" class="settings">
+        <fieldset>
+          <legend>Folder biura</legend>
+          <label>Folder, w którym agenci zapisują stan pracy <span class="row"><input id="s-office" /><button type="button" data-pick="s-office" class="ghost">Wybierz</button></span></label>
+          <p class="muted small">Panel odświeża się sam, gdy agenci coś tu zapiszą. <a href="#" id="open-office">Otwórz folder</a></p>
+        </fieldset>
+        <fieldset>
+          <legend>Projekt Claude</legend>
+          <label>Link do projektu „biuro” w Claude <input id="s-project" placeholder="https://claude.ai/..." /></label>
+        </fieldset>
+        <button class="primary">Zapisz ustawienia</button>
+        <span id="s-saved" class="muted hidden">Zapisano ✓</span>
+      </form>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
